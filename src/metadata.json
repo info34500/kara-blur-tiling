@@ -6,7 +6,7 @@
             }
         ],
         "Category": "Appearance",
-        "Description": "Draws the tiling (snap) preview under the dragged window, like Windows 11",
+        "Description": "Draws the tiling (snap) preview under the dragged window, with blur",
         "EnabledByDefault": false,
         "License": "GPL",
         "Name": "Tiling Preview Under the Window",

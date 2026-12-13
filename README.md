@@ -1,6 +1,6 @@
 # Kara Blur Tiling
 
-A Windows 11–style snap preview for **KDE Plasma 6**: when you drag a window to a
+A blurred snap preview for **KDE Plasma 6**: when you drag a window to a
 screen edge or corner (quick tiling), KWin's default outline is replaced by a
 blurred, translucent preview that slides from zone to zone and stays **under**
 the window you are dragging.
@@ -12,7 +12,7 @@ the window you are dragging.
 - **Blurred, translucent background** (acrylic look), using KWin's own Blur effect.
 - **Stays under the dragged window**, not on top of it.
 - **Smooth transitions**: the preview grows out of the window, then slides between
-  zones (quarter, half, maximized), like on Windows 11.
+  zones (quarter, half, maximized).
 - **No flicker on drop**: the preview stays in place while the application resizes,
   so you never see the wallpaper, and the window only appears once.
 - **Color**: fixed color, your **accent color**, or your **color scheme's
@@ -206,11 +206,22 @@ If the build fails after an update, KWin's API has probably changed and
 
 ## Uninstall
 
-Remove the effect (adjust the path to your distribution's Qt plugin folder):
+Remove the effect. The file is in your distribution's Qt plugin folder:
+
+| Distribution | Command |
+|---|---|
+| Fedora, openSUSE | `sudo rm /usr/lib64/qt6/plugins/kwin/effects/plugins/kwin_outlinebehind.so` |
+| Debian, Ubuntu, KDE neon | `sudo rm /usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/effects/plugins/kwin_outlinebehind.so` |
+| Arch, Manjaro | `sudo rm /usr/lib/qt6/plugins/kwin/effects/plugins/kwin_outlinebehind.so` |
+
+On other distributions or architectures, find the file with:
 
 ```bash
-sudo rm /usr/lib64/qt6/plugins/kwin/effects/plugins/kwin_outlinebehind.so
+find /usr -name kwin_outlinebehind.so
 ```
+
+Then disable the effect in KWin's configuration:
+
 ```bash
 kwriteconfig6 --file kwinrc --group Plugins --key kwin_outlinebehindEnabled --delete
 ```

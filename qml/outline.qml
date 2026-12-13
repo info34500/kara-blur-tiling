@@ -12,7 +12,7 @@
       - keep the preview after the drop, until the window has taken the size
         of the zone (otherwise the wallpaper shows for an instant);
       - slide the preview from one zone to another (quarter, half,
-        maximized), like on Windows 11.
+        maximized).
 
     Blur: the "preview" window covers the whole screen and is never resized
     (resizing it on every frame made the preview stutter). Only the rectangle
@@ -99,7 +99,7 @@ QuickWindow.Window {
         return preview !== null && preview.visible;
     }
 
-    // Target zone shrunk by the margin, like on Windows 11 and macOS
+    // Target zone shrunk by the margin
     function target() {
         const r = outline.geometry;
         const m = Math.min(margin, r.width / 4, r.height / 4);
@@ -123,7 +123,7 @@ QuickWindow.Window {
         }
         if (hideSequence.running || preview.visible) {
             // Zone change: the preview slides from where it is to the new
-            // zone, like on Windows 11
+            // zone
             hideSequence.stop();
             animationEnabled = true;
             moveTo(target());
@@ -317,7 +317,7 @@ QuickWindow.Window {
                     color: root.previewColor
                 }
 
-                // Faint highlight at the top, like Windows 11's acrylic material
+                // Faint highlight at the top, like an acrylic material
                 Rectangle {
                     anchors.fill: parent
                     radius: Math.min(root.cornerRadius, width / 2, height / 2)
