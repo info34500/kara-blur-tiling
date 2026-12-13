@@ -1,0 +1,16 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "titi8530"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Draws the tiling (snap) preview under the dragged window, like Windows 11",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Tiling Preview Under the Window",
+        "Version": "1.0.0",
+        "Website": "https://github.com/titi8530/kara-blur-tiling"
+    }
+}
