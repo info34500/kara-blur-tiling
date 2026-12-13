@@ -2,8 +2,7 @@
 
 A blurred snap preview for **KDE Plasma 6**: when you drag a window to a
 screen edge or corner (quick tiling), KWin's default outline is replaced by a
-blurred, translucent preview that slides from zone to zone and stays **under**
-the window you are dragging.
+blurred, translucent preview that slides from zone to zone.
 
 ![Blurred snap preview while dragging a window to the top-right quarter](screenshot.webp)
 
