@@ -79,7 +79,7 @@ Package names vary between distributions; check yours.
 ### 2. Get the sources
 
 ```bash
-git clone https://github.com/titi8530/kara-blur-tiling.git
+git clone https://github.com/info34500/kara-blur-tiling.git
 ```
 ```bash
 cd kara-blur-tiling

@@ -2,7 +2,7 @@
     "KPlugin": {
         "Authors": [
             {
-                "Name": "titi8530"
+                "Name": "info34500"
             }
         ],
         "Category": "Appearance",
@@ -11,6 +11,6 @@
         "License": "GPL",
         "Name": "Tiling Preview Under the Window",
         "Version": "1.0.0",
-        "Website": "https://github.com/titi8530/kara-blur-tiling"
+        "Website": "https://github.com/info34500/kara-blur-tiling"
     }
 }
