@@ -28,7 +28,9 @@
 #include <effect/effect.h>
 #include <effect/effecthandler.h>
 #include <effect/effectwindow.h>
+#include <outline.h>
 #include <window.h>
+#include <workspace.h>
 #include <core/rect.h>
 #include <core/region.h>
 
@@ -47,6 +49,7 @@ public:
     OutlineBehindEffect()
     {
         connect(effects, &EffectsHandler::windowAdded, this, &OutlineBehindEffect::slotWindowAdded);
+        connect(workspace()->outline(), &Outline::activeChanged, this, &OutlineBehindEffect::slotOutlineActiveChanged);
         connect(effects, &EffectsHandler::windowClosed, this, &OutlineBehindEffect::slotWindowGone);
         connect(effects, &EffectsHandler::windowDeleted, this, &OutlineBehindEffect::slotWindowGone);
         for (EffectWindow *w : effects->stackingOrder()) {
@@ -120,6 +123,9 @@ public:
             m_parent = w;
         }
 
+        // Dropped on a third: hidden until it has the size of the third
+        const bool hidden = (w == m_parent) && hiddenUntilPlaced(w);
+
         if (w == m_parent && !m_paintedEarly) {
             // 1) the preview, with the rest of the chain (blur included)
             WindowPaintData outlineData;
@@ -129,11 +135,74 @@ public:
             m_paintedEarly = ok;
         }
 
+        if (hidden) {
+            return true; // the preview shows the zone meanwhile
+        }
+
         // 2) the window itself, on top
         return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
 
 private:
+    // Access to KWin's (protected) quick-tile/maximize state of a window
+    struct WindowAccess : Window {
+        using Window::electricBorderMode;
+        using Window::isElectricBorderMaximizing;
+        using Window::setElectricBorderMode;
+    };
+
+    // Drop on a third: KWin hides its outline first, then maximizes the
+    // window, and the preview moves it into the third afterwards. X11 apps
+    // (VLC, Audacity...) show that maximized step, and KWin's Maximize effect
+    // animates it from full screen down to the third. When the outline hides
+    // at the end of a drag towards a third, KWin's pending maximize is
+    // replaced by "restore", which does nothing: the window goes straight
+    // into the third.
+    void slotOutlineActiveChanged()
+    {
+        if (workspace()->outline()->isActive() || !m_parent || m_parent->isDeleted()) {
+            return;
+        }
+        Window *win = m_parent->window();
+        if (!win || win->isInteractiveMove() || !(win->*(&WindowAccess::isElectricBorderMaximizing))()) {
+            return; // still dragging (left the edge), or no pending zone
+        }
+        const std::optional<ElectricBorderMode> mode = (win->*(&WindowAccess::electricBorderMode))();
+        if (!mode || !std::holds_alternative<MaximizeMode>(*mode) || std::get<MaximizeMode>(*mode) == MaximizeRestore) {
+            return;
+        }
+        if (!m_outline || m_outline->isDeleted() || !m_outline->internalWindow()) {
+            return;
+        }
+        if (m_outline->internalWindow()->property("hideWindowRect").toRectF().isEmpty()) {
+            return; // not a third: a real maximize
+        }
+        (win->*(&WindowAccess::setElectricBorderMode))(ElectricBorderMode(MaximizeRestore));
+    }
+
+    // After a drop on a third, the preview window publishes the third in
+    // "hideWindowRect". KWin first maximizes the window, then the preview
+    // moves it into the third: the window is not painted until it is there,
+    // so the maximized step never shows.
+    bool hiddenUntilPlaced(EffectWindow *w) const
+    {
+        if (w->isUserMove() || !m_outline || m_outline->isDeleted()) {
+            return false;
+        }
+        const QWindow *internal = m_outline->internalWindow();
+        if (!internal) {
+            return false;
+        }
+        const QRectF target = internal->property("hideWindowRect").toRectF();
+        if (target.isEmpty()) {
+            return false;
+        }
+        const RectF g = w->frameGeometry();
+        const bool placed = qAbs(g.x() - target.x()) <= 8 && qAbs(g.y() - target.y()) <= 8
+            && qAbs(g.width() - target.width()) <= 48 && qAbs(g.height() - target.height()) <= 48;
+        return !placed;
+    }
+
     // Copies "blurRect" (QML) into "kwin_blur" (read by the Blur effect)
     void syncBlurRegion()
     {

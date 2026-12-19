@@ -181,6 +181,11 @@ thirds on the top edge of the screen:
   the third's size (the size at the start of the drag). The C++ effect replaces
   it with the size the window had during the drag, so leaving the KWin zone gives
   back the original size.
+- X11 apps (VLC, Audacity...): on a drop on a third, KWin would first maximize
+  the window, and its Maximize effect would animate it from full screen down to
+  the third. The C++ effect cancels that maximize, so the window goes straight
+  into the third. This uses KWin internals: it may need an update with a future
+  KWin version.
 
 Settings: `enableThirds: false` disables the thirds; `sideThirdZone` sets the
 width of each side part of the edge (`0.25` = 25 %, `0.33` = three equal parts).

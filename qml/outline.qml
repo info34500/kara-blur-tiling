@@ -501,6 +501,15 @@ QuickWindow.Window {
             // Recognized by the C++ effect "Tiling Preview Under the Window"
             property bool outlinePreview: true
 
+            // On a drop on a third, KWin first maximizes the window (before
+            // the preview is even told about the drop), then the preview
+            // moves it into the third. The C++ effect does not paint the
+            // dropped window until it has the size of this rect, so the
+            // maximized step never shows (X11 apps, like VLC, showed it).
+            // Set as soon as a third is shown, while dragging.
+            property rect hideWindowRect: root.thirdPending ? root.pendingThird
+                : (root.thirdMode ? root.thirdRect(root.thirdIndex) : Qt.rect(0, 0, 0, 0))
+
             // The whole screen (all screens), fixed: never resized
             readonly property rect area: Workspace.virtualScreenGeometry
 
