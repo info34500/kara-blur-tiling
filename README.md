@@ -12,6 +12,10 @@ blurred, translucent preview that slides from zone to zone.
 - **Stays under the dragged window**, not on top of it.
 - **Smooth transitions**: the preview grows out of the window, then slides between
   zones (quarter, half, maximized).
+- **Thirds on the top edge**: the left and right parts of the top edge snap the
+  window to the left or right third of the screen; sliding along the edge to the
+  middle offers the center third. Dragging the window out of a third gives it
+  back its original size.
 - **No flicker on drop**: the preview stays in place while the application resizes,
   so you never see the wallpaper, and the window only appears once.
 - **Color**: fixed color, your **accent color**, or your **color scheme's
@@ -153,6 +157,29 @@ property rect blurRect: Qt.rect(panel.x, panel.y, panel.width, panel.height)
   translucent, but sharp.
 - **Its strength** is set globally in **System Settings → Desktop Effects → Blur**.
 
+### Thirds
+
+KWin itself only knows halves, quarters and maximize. Kara Blur Tiling adds
+thirds on the top edge of the screen:
+
+| Part of the top edge | Reached directly | Reached by sliding along the edge |
+|---|---|---|
+| left 25 % | left third | left third |
+| middle 50 % | maximize | center third |
+| right 25 % | right third | right third |
+
+- "Sliding along the edge" means coming from a left or right third, or from a top
+  quarter, without leaving the top edge. To maximize again, leave the edge and
+  come back directly to the middle.
+- The corners keep KWin's quarters.
+- On the drop, KWin maximizes the window and the preview immediately moves it
+  into the third; the preview stays visible meanwhile, so the change is hidden.
+- When a window placed in a third is dragged again, it gets back the size it had
+  before the snap (unless it was resized by hand in between).
+
+Settings: `enableThirds: false` disables the thirds; `sideThirdZone` sets the
+width of each side part of the edge (`0.25` = 25 %, `0.33` = three equal parts).
+
 ### Square corners
 
 Keep `cornerRadius: 0`. KWin's Blur effect can only round the corners of a whole
@@ -179,6 +206,8 @@ blurred area would stay rectangular and show up, uncolored, in each corner.
 | `fadeOutDuration` | `220` | fade-out duration (ms) |
 | `graceDelay` | `90` | delay (ms) before the fade-out, once the window has resized |
 | `resizeTimeout` | `350` | maximum wait (ms) for the window to resize after a drop |
+| `enableThirds` | `true` | thirds on the top edge (see above) |
+| `sideThirdZone` | `0.25` | width of each side part of the top edge, as a fraction |
 
 ## After a KWin update
 
@@ -252,6 +281,8 @@ Then log out and back in.
 
 - Corners must stay square while the blur is on.
 - The effect must be rebuilt after every KWin update.
+- Thirds are added by the preview, not by KWin: a window in a third is a normal
+  window for KWin (no tile), and the drop briefly goes through maximize.
 - On immutable distributions (Fedora Kinoite, KDE Linux, SteamOS…), `/usr` is
   read-only, so `./rebuild.sh` cannot install the effect as is.
 - Only tested on Wayland.

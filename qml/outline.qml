@@ -58,6 +58,12 @@ QuickWindow.Window {
     // Square corners: KWin's blur is rectangular, rounded corners would leave
     // bare blur showing in each corner
     readonly property real cornerRadius: 0
+    // Thirds on the top edge: the left and right parts of the edge offer the
+    // left and right thirds; the middle maximizes, or offers the center third
+    // when sliding along the edge from a third or from a top quarter.
+    // Dragging the window out of a third gives it back its original size.
+    readonly property bool enableThirds: true
+    readonly property real sideThirdZone: 0.25   // width of each side part of the edge (fraction)
     // -------------------------------------------------------------------------
 
     // Colors of the active color scheme (System Settings → Colors); they follow
@@ -95,13 +101,160 @@ QuickWindow.Window {
     property var watched: null
     property rect zone: Qt.rect(0, 0, 0, 0)
 
+    // Thirds. KWin only knows halves, quarters and maximize: when it offers
+    // "maximize" (top edge), the preview may show a third instead; after the
+    // drop (KWin maximizes the window), the window is moved into that third.
+    property var lastZone: null                  // previous zone during this drag
+    property bool topEdge: false                 // KWin offers "maximize" right now
+    property bool sliding: false                 // came along the edge from a third or a top quarter
+    property rect maxArea: Qt.rect(0, 0, 0, 0)   // the usable area of that screen
+    property bool thirdMode: false               // a third is offered right now
+    property rect dragStartGeometry: Qt.rect(0, 0, 0, 0)  // its size before the snap
+    property var placed: ({})                    // windows placed in a third, to restore on drag
+    property int thirdIndex: 1                   // 0 = left, 1 = center, 2 = right
+    property bool thirdPending: false            // dropped on a third, window not placed yet
+    property rect pendingThird: Qt.rect(0, 0, 0, 0)
+    property int thirdAttempts: 0
+
     function previewShown() {
         return preview !== null && preview.visible;
     }
 
+    function sameRect(a, b) {
+        return Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2
+            && Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2;
+    }
+
+    // q is a top quarter of the full zone g (same top edge, half the size)
+    function isTopQuarterOf(q, g) {
+        return Math.abs(q.y - g.y) <= 2
+            && Math.abs(q.width * 2 - g.width) <= 4 && Math.abs(q.height * 2 - g.height) <= 4
+            && q.x >= g.x - 2 && q.x + q.width <= g.x + g.width + 2;
+    }
+
+    function thirdRect(i) {
+        const a = maxArea;
+        const w = Math.round(a.width / 3);
+        const x = a.x + i * w;
+        const width = (i === 2) ? a.width - 2 * w : w;
+        return Qt.rect(x, a.y, width, a.height);
+    }
+
+    // KWin's "maximize" zone: the cursor is on the top edge, away from the
+    // left and right edges (where KWin offers halves and quarters)
+    function isMaximizeZone(g) {
+        const c = Workspace.cursorPos;
+        return g.width > 0 && c.y <= g.y + 6 && c.x > g.x + 20 && c.x < g.x + g.width - 20;
+    }
+
+    // Part of the top edge under the cursor: 0 = left, 1 = middle, 2 = right
+    function edgePart() {
+        const a = maxArea;
+        const x = Workspace.cursorPos.x - a.x;
+        if (x < a.width * sideThirdZone) {
+            return 0;
+        }
+        if (x > a.width * (1 - sideThirdZone)) {
+            return 2;
+        }
+        return 1;
+    }
+
+    // Third offered on the top edge, from the cursor position
+    function updateEdgeThird() {
+        const part = edgePart();
+        if (part !== 1) {
+            sliding = true;      // from now on, the middle offers the center third
+        }
+        thirdMode = sliding;     // middle reached directly: maximize
+        if (thirdMode) {
+            thirdIndex = part;
+        }
+    }
+
+    // Called for each new zone offered by KWin during a drag
+    function updateMode(g) {
+        if (!enableThirds) {
+            thirdMode = false;
+            return;
+        }
+        topEdge = isMaximizeZone(g);
+        if (!topEdge) {
+            sliding = false;
+            thirdMode = false;
+        } else {
+            if (lastZone && isTopQuarterOf(lastZone, g)) {
+                sliding = true;  // slid along the edge from a top quarter
+            }
+            maxArea = g;
+            updateEdgeThird();
+        }
+        lastZone = g;
+    }
+
+    function resetThirds() {
+        lastZone = null;
+        topEdge = false;
+        sliding = false;
+        thirdMode = false;
+    }
+
+    // Remember a window placed in a third: it gets its original size back
+    // as soon as it is dragged again (like KWin does for its own tiles)
+    function rememberOriginal(w, third) {
+        const g = dragStartGeometry;
+        if (!w || g.width <= 0 || g.height <= 0 || sameRect(g, third)) {
+            return;
+        }
+        const key = w.internalId.toString();
+        forgetOriginal(key);
+        const onStart = function () { root.restoreOriginal(w, key); };
+        const onClosed = function () { root.forgetOriginal(key); };
+        w.interactiveMoveResizeStarted.connect(onStart);
+        w.closed.connect(onClosed);
+        placed[key] = {
+            third: third,
+            width: g.width,
+            height: g.height,
+            disconnect: function () {
+                try {
+                    w.interactiveMoveResizeStarted.disconnect(onStart);
+                    w.closed.disconnect(onClosed);
+                } catch (e) {
+                }
+            }
+        };
+    }
+
+    function forgetOriginal(key) {
+        const rec = placed[key];
+        if (rec) {
+            rec.disconnect();
+            delete placed[key];
+        }
+    }
+
+    function restoreOriginal(w, key) {
+        const rec = placed[key];
+        forgetOriginal(key);
+        if (!rec || !w.move) {
+            return;  // a resize, not a move
+        }
+        const g = w.frameGeometry;
+        if (!sameRect(g, rec.third)) {
+            return;  // resized by hand since: keep it
+        }
+        // Keep the cursor at the same relative spot, as KWin does for its tiles
+        const c = Workspace.cursorPos;
+        const rx = (c.x - g.x) / g.width;
+        const ry = (c.y - g.y) / g.height;
+        w.frameGeometry = Qt.rect(Math.round(c.x - rx * rec.width), Math.round(c.y - ry * rec.height),
+                                  rec.width, rec.height);
+    }
+
     // Target zone shrunk by the margin
     function target() {
-        const r = outline.geometry;
+        const r = thirdMode ? thirdRect(thirdIndex) : outline.geometry;
         const m = Math.min(margin, r.width / 4, r.height / 4);
         return Qt.rect(r.x + m, r.y + m, r.width - 2 * m, r.height - 2 * m);
     }
@@ -121,6 +274,12 @@ QuickWindow.Window {
         if (!preview) {
             return;
         }
+        if (!preview.visible && !hideSequence.running) {
+            // A new drag: remember the window and its size before the snap
+            const parent = outline.visualParentGeometry;
+            dragStartGeometry = Qt.rect(parent.x, parent.y, parent.width, parent.height);
+        }
+        updateMode(outline.geometry);
         if (hideSequence.running || preview.visible) {
             // Zone change: the preview slides from where it is to the new
             // zone
@@ -145,7 +304,16 @@ QuickWindow.Window {
 
     function deactivate() {
         fadeIn.stop();
-        zone = outline.geometry;
+        if (thirdMode) {
+            // Possibly a drop on a third: decided in decideHide()
+            pendingThird = thirdRect(thirdIndex);
+            thirdPending = true;
+            thirdAttempts = 0;
+            zone = pendingThird;
+        } else {
+            zone = outline.geometry;
+        }
+        thirdMode = false;
         // Let KWin finish handling the drop before deciding
         Qt.callLater(decideHide);
     }
@@ -164,6 +332,14 @@ QuickWindow.Window {
         let wait = false;
         try {
             const w = Workspace.activeWindow;
+            if (thirdPending) {
+                if (w && w.move === false) {
+                    placeInThird(w);      // dropped on a third
+                } else {
+                    thirdPending = false; // still dragging: the cursor only left the edge
+                    zone = outline.geometry;
+                }
+            }
             if (w && w.move === false && !matchesZone(w.frameGeometry)) {
                 watched = w;
                 wait = true;
@@ -178,9 +354,29 @@ QuickWindow.Window {
         }
     }
 
+    // KWin maximizes the window on the drop: un-maximize it straight into the
+    // third (the "restore" geometry), and set its geometry in case it did not
+    // move there.
+    function placeInThird(w) {
+        thirdAttempts++;
+        try {
+            w.setMaximize(false, false, pendingThird);
+            if (!sameRect(w.frameGeometry, pendingThird)) {
+                w.frameGeometry = pendingThird;
+            }
+            if (thirdAttempts === 1) {
+                rememberOriginal(w, pendingThird);
+            }
+        } catch (e) {
+            console.warn("outline: cannot place the window in a third:", e);
+            thirdPending = false;
+        }
+    }
+
     function stopWaiting() {
         watched = null;
         resizeTimer.stop();
+        thirdPending = false;
     }
 
     function resizeDone() {
@@ -207,7 +403,23 @@ QuickWindow.Window {
         }
         function onGeometryChanged() {
             if (outline.active && root.previewShown()) {
+                root.updateMode(outline.geometry);
                 root.moveTo(root.target());
+            }
+        }
+    }
+
+    // While a third is offered, the preview follows the cursor along the edge
+    Connections {
+        target: Workspace
+        function onCursorPosChanged() {
+            if (root.topEdge && root.enableThirds && outline.active && root.previewShown()) {
+                const wasThird = root.thirdMode;
+                const wasIndex = root.thirdIndex;
+                root.updateEdgeThird();
+                if (root.thirdMode !== wasThird || root.thirdIndex !== wasIndex) {
+                    root.moveTo(root.target());
+                }
             }
         }
     }
@@ -216,8 +428,15 @@ QuickWindow.Window {
         target: root.watched
         ignoreUnknownSignals: true
         function onFrameGeometryChanged() {
-            if (root.watched && root.matchesZone(root.watched.frameGeometry)) {
+            if (!root.watched) {
+                return;
+            }
+            const g = root.watched.frameGeometry;
+            if (root.matchesZone(g)) {
                 root.resizeDone();
+            } else if (root.thirdPending && root.thirdAttempts < 3 && root.sameRect(g, root.maxArea)) {
+                // KWin maximized the window after our first attempt: try again
+                root.placeInThird(root.watched);
             }
         }
     }
@@ -268,6 +487,7 @@ QuickWindow.Window {
                     root.preview.visible = false;
                 }
                 root.animationEnabled = false;
+                root.resetThirds();
             }
         }
     }
