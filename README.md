@@ -176,6 +176,11 @@ thirds on the top edge of the screen:
   into the third; the preview stays visible meanwhile, so the change is hidden.
 - When a window placed in a third is dragged again, it gets back the size it had
   before the snap (unless it was resized by hand in between).
+- That size is also what KWin restores later: when a window taken out of a third
+  is dropped into one of KWin's halves, quarters or maximize, KWin would remember
+  the third's size (the size at the start of the drag). The C++ effect replaces
+  it with the size the window had during the drag, so leaving the KWin zone gives
+  back the original size.
 
 Settings: `enableThirds: false` disables the thirds; `sideThirdZone` sets the
 width of each side part of the edge (`0.25` = 25 %, `0.33` = three equal parts).

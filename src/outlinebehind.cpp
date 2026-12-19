@@ -15,15 +15,24 @@
     can thus keep a fixed (full-screen) window and blur only the animated
     rectangle, without resizing the window on every frame.
 
+    Restore size: when a dragged window is dropped into a KWin zone (half,
+    quarter, maximize), KWin remembers the size the window had when the drag
+    STARTED, to give it back when the window leaves the zone. If the size
+    changed during the drag (a window taken out of a third gets its original
+    size back), that memory is wrong. The effect replaces it with the size the
+    window had during the drag, so KWin restores the right size later.
+
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
 #include <effect/effect.h>
 #include <effect/effecthandler.h>
 #include <effect/effectwindow.h>
+#include <window.h>
 #include <core/rect.h>
 #include <core/region.h>
 
+#include <QHash>
 #include <QRectF>
 #include <QWindow>
 
@@ -154,8 +163,44 @@ private:
         }
     }
 
+    // Size of a window while it is being dragged, and fix of KWin's restore
+    // size when it is dropped into a zone
+    void watchMoves(Window *win)
+    {
+        connect(win, &Window::interactiveMoveResizeStepped, this, [this, win](const RectF &geometry) {
+            if (win->isInteractiveMove()) {
+                m_moveSize.insert(win, geometry.size());
+            }
+        });
+        // Emitted at the very end of the drop, after KWin has tiled or
+        // maximized the window and stored its restore geometry
+        connect(win, &Window::interactiveMoveResizeFinished, this, [this, win]() {
+            const auto it = m_moveSize.constFind(win);
+            if (it == m_moveSize.constEnd()) {
+                return;
+            }
+            const QSizeF size = it.value();
+            m_moveSize.erase(it);
+            if (!win->requestedTile() && win->requestedMaximizeMode() == MaximizeRestore) {
+                return; // dropped outside any zone: nothing to restore later
+            }
+            RectF restore = win->geometryRestore();
+            if (!restore.isValid()) {
+                return;
+            }
+            if (qAbs(restore.width() - size.width()) < 1 && qAbs(restore.height() - size.height()) < 1) {
+                return; // already right
+            }
+            restore.setSize(size);
+            win->setGeometryRestore(restore);
+        });
+    }
+
     void slotWindowAdded(EffectWindow *w)
     {
+        if (Window *win = w->window()) {
+            watchMoves(win);
+        }
         // The QML draws the preview in an internal window of its own, marked
         // with the "outlinePreview" property (KWin's own preview window,
         // isOutline(), is destroyed every time it is hidden).
@@ -168,6 +213,7 @@ private:
 
     void slotWindowGone(EffectWindow *w)
     {
+        m_moveSize.remove(w->window());
         if (w == m_outline) {
             // The preview may be recreated (zone change, drop): keep the
             // parent window, otherwise the new preview would be painted over
@@ -186,6 +232,7 @@ private:
     EffectWindow *m_parent = nullptr;
     bool m_paintedEarly = false;
     Region m_screenRegion;
+    QHash<Window *, QSizeF> m_moveSize;
 };
 
 KWIN_EFFECT_FACTORY_SUPPORTED(OutlineBehindEffect, "metadata.json", return OutlineBehindEffect::supported();)
